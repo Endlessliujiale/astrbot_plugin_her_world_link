@@ -1,0 +1,6 @@
+name: astrbot_plugin_her_world_link
+display_name: 小世界连接器
+desc: 让她知道自己在樱花小镇里的位置，能看见眼前的世界，也能把经历记下来
+version: 1.5.0
+author: Endlessliujiale
+repo: https://github.com/Endlessliujiale/astrbot_plugin_her_world_link

@@ -1,0 +1,100 @@
+{
+  "bedroom": {
+    "label": "卧室",
+    "size": [6, 5],
+    "origin": [2, 2],
+    "spots": {
+      "sleep": [5, 0.52, 4.05, "lie"],
+      "idle": [6.5, 0, 6.2, "stand"],
+      "dress": [3, 0, 2.8, "stand"]
+    }
+  },
+  "living": {
+    "label": "客厅",
+    "size": [6, 5],
+    "origin": [8, 2],
+    "spots": {
+      "rest": [11, 0, 3.4, "sit"],
+      "idle": [12, 0, 6.0, "stand"]
+    }
+  },
+  "kitchen": {
+    "label": "厨房",
+    "size": [6, 5],
+    "origin": [2, 7],
+    "spots": {
+      "eat": [5, 0, 8.6, "eat"],
+      "cook": [3, 0, 10.5, "stand"],
+      "idle": [6.8, 0, 10.8, "stand"]
+    }
+  },
+  "street": {
+    "label": "街道",
+    "size": [40, 6],
+    "origin": [0, 12],
+    "spots": {
+      "walk": [20, 0, 15, "walk"],
+      "cross": [20, 0, 11.8, "stand"],
+      "idle": [15, 0, 12.3, "stand"]
+    }
+  },
+  "konbini": {
+    "label": "便利店",
+    "size": [8, 6],
+    "origin": [16, 3],
+    "spots": {
+      "shop": [20, 0, 7.6, "stand"],
+      "browse": [22, 0, 6.6, "stand"],
+      "idle": [20, 0, 10.2, "stand"]
+    }
+  },
+  "kfc": {
+    "label": "KFC",
+    "size": [8, 6],
+    "origin": [26, 3],
+    "spots": {
+      "eat": [30, 0, 7.6, "eat"],
+      "order": [30, 0, 6.0, "stand"],
+      "idle": [30, 0, 10.2, "stand"]
+    }
+  },
+  "school": {
+    "label": "学校",
+    "size": [12, 9],
+    "origin": [26, 20],
+    "spots": {
+      "class": [32, 0, 24.3, "sit"],
+      "yard": [31, 0, 27.5, "stand"],
+      "gate": [27, 0, 27.0, "stand"]
+    }
+  },
+  "park": {
+    "label": "公园",
+    "size": [8, 8],
+    "origin": [16, 20],
+    "spots": {
+      "sit": [20, 0, 23.6, "sit"],
+      "walk": [21, 0, 26.0, "walk"],
+      "idle": [18, 0, 21.0, "stand"]
+    }
+  },
+  "station": {
+    "label": "车站",
+    "size": [12, 8],
+    "origin": [2, 20],
+    "spots": {
+      "wait": [8, 0.3, 22.0, "stand"],
+      "platform": [8, 0.3, 20.6, "stand"],
+      "idle": [11, 0, 25.0, "stand"]
+    }
+  },
+  "shrine": {
+    "label": "神社",
+    "size": [5, 7],
+    "origin": [35, 2],
+    "spots": {
+      "pray": [37, 0, 7.4, "stand"],
+      "idle": [36, 0, 9.0, "stand"]
+    }
+  }
+}

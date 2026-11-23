@@ -1,0 +1,110 @@
+{
+  "world_url": {
+    "description": "小世界服务地址",
+    "hint": "默认 http://127.0.0.1:8770，改端口时同步修改",
+    "type": "string",
+    "default": "http://127.0.0.1:8770"
+  },
+  "inject_enabled": {
+    "description": "注入小世界记忆",
+    "hint": "开启后，每次对话会告诉她自己在哪、在做什么，以及最近去过哪里",
+    "type": "bool",
+    "default": true
+  },
+  "action_enabled": {
+    "description": "允许她自主走动",
+    "hint": "开启后，她可以通过对话或工具去客厅、厨房、街道",
+    "type": "bool",
+    "default": true
+  },
+  "poll_seconds": {
+    "description": "读取间隔（秒）",
+    "hint": "后台多久读一次小世界状态，默认 3 秒",
+    "type": "int",
+    "default": 3
+  },
+  "override_seconds": {
+    "description": "动作有效期（秒）",
+    "hint": "她主动去某个区域后，这个位置优先保留多久，默认 600 秒",
+    "type": "int",
+    "default": 600
+  },
+  "memory_hours": {
+    "description": "记忆回看时长（小时）",
+    "hint": "注入最近多少小时在小世界里的活动，默认 48 小时，跨夜也能记得",
+    "type": "int",
+    "default": 48
+  },
+  "memory_enabled": {
+    "description": "写入长期记忆",
+    "hint": "开启后，她每次走动都会尝试写入 livingmemory，第二天还能被提起",
+    "type": "bool",
+    "default": true
+  },
+  "proactive_reactions": {
+    "description": "主动回应上帝视角互动",
+    "hint": "你在小世界里摸她、逗她或抱起她时，让她在最近的聊天里主动说一句",
+    "type": "bool",
+    "default": true
+  },
+  "reaction_cooldown_seconds": {
+    "description": "主动回应冷却（秒）",
+    "hint": "两次主动回应之间至少隔多久，默认 20 秒，防止刷屏",
+    "type": "int",
+    "default": 20
+  },
+  "reaction_session": {
+    "description": "主动回应发送到",
+    "hint": "留空则发到最近一次和她说话的会话；也可以填 unified_msg_origin",
+    "type": "string",
+    "default": ""
+  },
+  "user_name": {
+    "description": "用户称呼",
+    "hint": "留空则自动使用消息里的发送者昵称",
+    "type": "string",
+    "default": ""
+  },
+  "vision_frames": {
+    "description": "把小镇真实画面送给她看",
+    "hint": "开启后，小镇页面打开时，每次对话都会附上她此刻看到的截图",
+    "type": "bool",
+    "default": true
+  },
+  "frame_max_age_seconds": {
+    "description": "画面新鲜度（秒）",
+    "hint": "超过这个时间的旧画面不再附上，默认 30 秒；画面每秒都在变，太旧的图只会浪费 token",
+    "type": "int",
+    "default": 30
+  },
+  "vision_cooldown_seconds": {
+    "description": "截图冷却（秒）",
+    "hint": "普通聊天最多多久附一次截图；问「看到什么」「在哪里」这类视觉问题时会立即附上。默认 30 秒",
+    "type": "int",
+    "default": 30
+  },
+  "auto_start_world": {
+    "description": "AstrBot 启动时自动拉起小世界",
+    "hint": "开启后，插件加载时会自动在后台启动 her-world，不需要单独开着命令行窗口",
+    "type": "bool",
+    "default": true
+  },
+  "world_dir": {
+    "description": "小世界目录",
+    "hint": "包含 server.py 的目录；留空则使用插件目录下的 server",
+    "type": "string",
+    "default": ""
+  },
+  "world_python": {
+    "description": "小世界 Python",
+    "hint": "用来启动 server.py 的 Python 路径；留空则使用 AstrBot 自带 Python",
+    "type": "string",
+    "default": ""
+  },
+  "life_state_path": {
+    "description": "动态生活状态文件（可选）",
+    "hint": "astrbot_plugin_dynamic_life_state 的 life_state.json 路径；留空则不读取",
+    "type": "string",
+    "default": ""
+  }
+}

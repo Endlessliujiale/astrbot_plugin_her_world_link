@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>小世界 · Her World</title>
+  <style>
+    :root {
+      --ink: #f5ead9;
+      --muted: #a99c92;
+      --accent: #f0c674;
+      --line: rgba(240, 198, 116, 0.22);
+      --bg: #1a1625;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", system-ui,
+        sans-serif;
+    }
+
+    .shell {
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 12px 18px;
+      border-bottom: 1px solid var(--line);
+      background: linear-gradient(180deg, rgba(42, 33, 52, 0.95), rgba(26, 22, 37, 0.95));
+    }
+
+    .brand {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .brand strong {
+      font-size: 17px;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+    }
+
+    .brand span {
+      color: var(--accent);
+      font-size: 10px;
+      letter-spacing: 0.3em;
+      text-transform: uppercase;
+    }
+
+    .actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .actions a,
+    .actions button {
+      appearance: none;
+      padding: 7px 12px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--ink);
+      font-family: inherit;
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      text-decoration: none;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .actions a:hover,
+    .actions button:hover {
+      background: rgba(240, 198, 116, 0.16);
+      border-color: rgba(240, 198, 116, 0.5);
+    }
+
+    main {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+    }
+
+    iframe {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      border: 0;
+      background: var(--bg);
+    }
+
+    .launch {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background:
+        radial-gradient(circle at 50% 35%, rgba(240, 198, 116, 0.12), transparent 55%),
+        var(--bg);
+      z-index: 2;
+    }
+
+    .launch.hide {
+      display: none;
+    }
+
+    .launch-card {
+      width: min(520px, 100%);
+      padding: 26px 28px;
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      background: rgba(36, 30, 46, 0.92);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.32);
+      text-align: center;
+    }
+
+    .launch-card strong {
+      display: block;
+      font-size: 20px;
+      letter-spacing: 0.06em;
+      margin-bottom: 8px;
+    }
+
+    .launch-card p {
+      margin: 0 0 18px;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.7;
+    }
+
+    .launch-card small {
+      display: block;
+      margin-top: 14px;
+      color: var(--muted);
+      font-size: 11px;
+      line-height: 1.6;
+    }
+
+    .launch-actions {
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .launch-actions a,
+    .launch-actions button {
+      appearance: none;
+      padding: 10px 16px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--ink);
+      font-family: inherit;
+      font-size: 12px;
+      letter-spacing: 0.06em;
+      text-decoration: none;
+      cursor: pointer;
+    }
+
+    .launch-actions a {
+      background: rgba(240, 198, 116, 0.18);
+      border-color: rgba(240, 198, 116, 0.55);
+    }
+
+    @media (max-width: 640px) {
+      .brand span {
+        display: none;
+      }
+
+      header {
+        padding: 10px 12px;
+      }
+
+      .actions a,
+      .actions button {
+        padding: 6px 9px;
+        font-size: 10px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header>
+      <div class="brand">
+        <strong>樱花小镇 · 盛夏黄昏</strong>
+        <span>Her World</span>
+      </div>
+      <div class="actions">
+        <button type="button" id="reload">刷新</button>
+        <a href="http://127.0.0.1:8770/" target="_blank" rel="noopener">独立窗口打开</a>
+      </div>
+    </header>
+    <main>
+      <iframe id="world" title="小世界 · Her World" allow="fullscreen"></iframe>
+      <div class="launch" id="launch">
+        <div class="launch-card">
+          <strong>小世界 · 朝雾町</strong>
+          <p>内嵌窗口运行在 AstrBot 的 WebView 里，可能没有显卡加速；如果画面卡，建议用独立窗口打开。</p>
+          <div class="launch-actions">
+            <button type="button" id="embed">在这里打开</button>
+            <a href="http://127.0.0.1:8770/" target="_blank" rel="noopener">独立窗口打开（推荐）</a>
+          </div>
+          <small>独立窗口通常使用显卡渲染；内嵌窗口会自动检测 CPU 软件渲染并降低画质。</small>
+        </div>
+      </div>
+    </main>
+  </div>
+  <script>
+    const frame = document.getElementById("world");
+    const launch = document.getElementById("launch");
+    const worldUrl = "http://127.0.0.1:8770/";
+
+    document.getElementById("embed").addEventListener("click", () => {
+      frame.src = worldUrl;
+      launch.classList.add("hide");
+    });
+
+    document.getElementById("reload").addEventListener("click", () => {
+      frame.src = `${worldUrl}?t=${Date.now()}`;
+      launch.classList.add("hide");
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,578 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#1a1625">
+  <title>小世界 · Her World</title>
+  <style>
+    :root {
+      --ink: #f5ead9;
+      --muted: #a99c92;
+      --accent: #f0c674;
+      --panel: rgba(30, 24, 40, 0.74);
+      --line: rgba(240, 198, 116, 0.18);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      height: 100%;
+      overflow: hidden;
+      background: #1a1625;
+      color: var(--ink);
+      font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", system-ui,
+        sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    #app {
+      position: fixed;
+      inset: 0;
+    }
+
+    #app canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .vignette {
+      position: fixed;
+      inset: 0;
+      z-index: 2;
+      pointer-events: none;
+      background: radial-gradient(
+        circle at 50% 42%,
+        transparent 38%,
+        rgba(10, 8, 16, 0.5) 100%
+      );
+    }
+
+    .brand {
+      position: fixed;
+      top: 28px;
+      left: 32px;
+      z-index: 5;
+      pointer-events: none;
+    }
+
+    .brand-eyebrow {
+      margin: 0 0 8px;
+      color: var(--accent);
+      font-size: 10px;
+      letter-spacing: 0.38em;
+      text-transform: uppercase;
+      opacity: 0.85;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 26px;
+      line-height: 1.2;
+      letter-spacing: 0.02em;
+      font-weight: 600;
+      text-shadow: 0 8px 28px rgba(0, 0, 0, 0.55);
+    }
+
+    .brand h1 span {
+      color: var(--accent);
+      margin: 0 4px;
+    }
+
+    .brand-sub {
+      margin: 9px 0 0;
+      color: var(--muted);
+      font-size: 12px;
+      letter-spacing: 0.08em;
+    }
+
+    .hint {
+      position: fixed;
+      top: 34px;
+      right: 32px;
+      z-index: 5;
+      padding: 8px 14px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: rgba(26, 22, 37, 0.55);
+      color: var(--muted);
+      font-size: 11px;
+      letter-spacing: 0.12em;
+      backdrop-filter: blur(10px);
+      pointer-events: none;
+    }
+
+    .hud {
+      position: fixed;
+      right: 28px;
+      bottom: 26px;
+      z-index: 6;
+      width: 286px;
+      padding: 16px 18px 15px;
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      background: linear-gradient(
+        160deg,
+        rgba(42, 33, 52, 0.86),
+        rgba(24, 19, 33, 0.78)
+      );
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.42);
+      backdrop-filter: blur(16px);
+      transition: border-color 0.3s ease;
+    }
+
+    .hud.offline {
+      border-color: rgba(224, 112, 112, 0.35);
+    }
+
+    .hud-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 12px;
+      color: var(--muted);
+      font-size: 10px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+    }
+
+    .hud-collapse {
+      margin-left: auto;
+      padding: 0 2px;
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font-family: inherit;
+      font-size: 14px;
+      line-height: 1;
+      cursor: pointer;
+    }
+
+    .hud-collapse:hover {
+      color: var(--accent);
+    }
+
+    .hud.collapsed {
+      width: auto;
+      padding: 10px 14px;
+    }
+
+    .hud.collapsed .hud-main,
+    .hud.collapsed .hud-row,
+    .hud.collapsed .hud-doing,
+    .hud.collapsed .hud-affection {
+      display: none;
+    }
+
+    .hud-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #7bd88f;
+      box-shadow: 0 0 10px rgba(123, 216, 143, 0.8);
+      transition: background 0.3s ease, box-shadow 0.3s ease;
+    }
+
+    .hud.offline .hud-dot {
+      background: #e07070;
+      box-shadow: 0 0 10px rgba(224, 112, 112, 0.8);
+    }
+
+    .hud-main {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    }
+
+    .hud-main .hud-value {
+      font-size: 17px;
+      font-weight: 600;
+    }
+
+    .hud-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 9px;
+    }
+
+    .hud-label {
+      color: var(--muted);
+      font-size: 11px;
+      letter-spacing: 0.16em;
+    }
+
+    .hud-value {
+      font-size: 13px;
+      font-weight: 500;
+    }
+
+    .hud-doing {
+      margin: 12px 0 13px;
+      padding: 9px 11px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.035);
+      color: #c8b9aa;
+      font-size: 11.5px;
+      line-height: 1.65;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .hud-affection {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+
+    .hud-bar {
+      flex: 1;
+      height: 4px;
+      border-radius: 2px;
+      background: rgba(255, 255, 255, 0.09);
+      overflow: hidden;
+    }
+
+    .hud-bar i {
+      display: block;
+      width: 0;
+      height: 100%;
+      border-radius: 2px;
+      background: linear-gradient(90deg, #e08a6a, #f0c674);
+      transition: width 0.6s ease;
+    }
+
+    #hud-affection {
+      min-width: 22px;
+      color: var(--accent);
+      font-size: 11px;
+      text-align: right;
+    }
+
+    .offline-banner {
+      position: fixed;
+      left: 50%;
+      bottom: 30px;
+      z-index: 7;
+      transform: translateX(-50%);
+      padding: 9px 16px;
+      border: 1px solid rgba(224, 112, 112, 0.3);
+      border-radius: 999px;
+      background: rgba(52, 30, 38, 0.9);
+      color: #f0b8b8;
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      backdrop-filter: blur(12px);
+    }
+
+    .offline-banner.hidden {
+      display: none;
+    }
+
+    .interactions {
+      position: fixed;
+      left: 32px;
+      bottom: 28px;
+      z-index: 6;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 8px;
+      max-width: 360px;
+    }
+
+    .interaction-list {
+      display: none;
+      flex-wrap: wrap;
+      gap: 8px;
+      max-width: 360px;
+    }
+
+    .interactions.open .interaction-list {
+      display: flex;
+    }
+
+    .interaction-toggle {
+      border-color: rgba(240, 198, 116, 0.4) !important;
+      color: var(--accent) !important;
+      background: rgba(42, 33, 52, 0.86) !important;
+    }
+
+    .camera-controls {
+      position: fixed;
+      right: 18px;
+      top: 50%;
+      z-index: 6;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      transform: translateY(-50%);
+    }
+
+    .camera-controls button {
+      width: 38px;
+      height: 38px;
+      padding: 0;
+      border: 1px solid var(--line);
+      border-radius: 50%;
+      background: rgba(30, 24, 40, 0.66);
+      color: var(--ink);
+      font-family: inherit;
+      font-size: 12px;
+      cursor: pointer;
+      backdrop-filter: blur(10px);
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .camera-controls button:hover {
+      background: rgba(240, 198, 116, 0.18);
+      border-color: rgba(240, 198, 116, 0.5);
+    }
+
+    .camera-controls button[data-camera="closeup"],
+    .camera-controls button[data-camera="overview"] {
+      width: 44px;
+      height: 30px;
+      border-radius: 999px;
+      font-size: 10px;
+      letter-spacing: 0.06em;
+    }
+
+    .interactions button {
+      appearance: none;
+      padding: 9px 14px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: rgba(30, 24, 40, 0.72);
+      color: var(--ink);
+      font-family: inherit;
+      font-size: 12px;
+      letter-spacing: 0.08em;
+      cursor: pointer;
+      backdrop-filter: blur(12px);
+      transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .interactions button:hover {
+      background: rgba(240, 198, 116, 0.16);
+      border-color: rgba(240, 198, 116, 0.45);
+      transform: translateY(-1px);
+    }
+
+    .interactions button:active {
+      transform: translateY(0) scale(0.97);
+    }
+
+    .speech {
+      position: fixed;
+      z-index: 8;
+      max-width: 280px;
+      padding: 10px 14px;
+      border: 1px solid rgba(240, 198, 116, 0.35);
+      border-radius: 14px;
+      background: linear-gradient(
+        160deg,
+        rgba(48, 38, 58, 0.95),
+        rgba(28, 23, 38, 0.9)
+      );
+      color: var(--ink);
+      font-size: 12.5px;
+      line-height: 1.6;
+      transform: translate(-50%, calc(-100% - 14px));
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.4);
+      pointer-events: none;
+      transition: opacity 0.2s ease, visibility 0.2s ease;
+      backdrop-filter: blur(12px);
+    }
+
+    .speech::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      bottom: -7px;
+      width: 12px;
+      height: 12px;
+      background: rgba(32, 26, 42, 0.95);
+      border-right: 1px solid rgba(240, 198, 116, 0.25);
+      border-bottom: 1px solid rgba(240, 198, 116, 0.25);
+      transform: translateX(-50%) rotate(45deg);
+    }
+
+    .speech.hidden {
+      opacity: 0;
+      visibility: hidden;
+    }
+
+    .loading {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      display: grid;
+      place-items: center;
+      background: #1a1625;
+      transition: opacity 0.7s ease, visibility 0.7s ease;
+    }
+
+    .loading.hidden {
+      opacity: 0;
+      visibility: hidden;
+    }
+
+    .loader {
+      position: relative;
+      width: 120px;
+      height: 120px;
+      display: grid;
+      place-items: center;
+    }
+
+    .loader-ring {
+      position: absolute;
+      inset: 0;
+      border: 1px solid rgba(240, 198, 116, 0.18);
+      border-top-color: rgba(240, 198, 116, 0.85);
+      border-radius: 50%;
+      animation: spin 1.8s linear infinite;
+    }
+
+    .loader-ring:nth-child(2) {
+      inset: 16px;
+      border-top-color: transparent;
+      border-bottom-color: rgba(240, 198, 116, 0.4);
+      animation-duration: 2.6s;
+      animation-direction: reverse;
+    }
+
+    .loader-core {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 24px rgba(240, 198, 116, 0.8);
+    }
+
+    .loader-text {
+      position: absolute;
+      top: calc(100% + 22px);
+      left: 50%;
+      transform: translateX(-50%);
+      white-space: nowrap;
+      color: var(--muted);
+      font-size: 11px;
+      letter-spacing: 0.22em;
+    }
+
+    @keyframes spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+
+    @media (max-width: 720px) {
+      .brand {
+        top: 20px;
+        left: 20px;
+      }
+
+      .brand h1 {
+        font-size: 20px;
+      }
+
+      .brand-sub {
+        display: none;
+      }
+
+      .hint {
+        display: none;
+      }
+
+      .hud {
+        right: 16px;
+        bottom: 78px;
+        width: min(286px, calc(100vw - 32px));
+      }
+
+      .interactions {
+        left: 16px;
+        bottom: 16px;
+        max-width: calc(100vw - 32px);
+      }
+
+      .interaction-list {
+        max-width: calc(100vw - 32px);
+      }
+
+      .interactions button {
+        padding: 8px 11px;
+        font-size: 11px;
+      }
+
+      .camera-controls {
+        right: 8px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <div class="vignette"></div>
+
+  <header class="brand">
+    <p class="brand-eyebrow">Her World</p>
+    <h1>小世界<span>·</span>Her World</h1>
+    <p class="brand-sub">上帝视角，看看她此刻在哪、在做什么。</p>
+  </header>
+
+  <div class="hint">拖拽旋转 · 滚轮缩放</div>
+  <div class="interactions" id="interactions">
+    <button type="button" class="interaction-toggle" id="interaction-toggle">互动</button>
+    <div class="interaction-list">
+      <button type="button" data-interact="pet">摸摸头</button>
+      <button type="button" data-interact="tease">逗逗她</button>
+      <button type="button" data-interact="feed">喂一口</button>
+      <button type="button" data-interact="pickup">抱起她</button>
+      <button type="button" id="sleep-toggle">哄睡</button>
+    </div>
+  </div>
+  <div class="camera-controls">
+    <button type="button" data-camera="zoom-in" title="放大">＋</button>
+    <button type="button" data-camera="zoom-out" title="缩小">－</button>
+    <button type="button" data-camera="closeup">特写</button>
+    <button type="button" data-camera="overview">全景</button>
+  </div>
+  <div id="speech" class="speech hidden"></div>
+  <div id="offline-banner" class="offline-banner hidden">
+    暂时读不到她的状态，正在重试…
+  </div>
+
+  <div id="loading" class="loading">
+    <div class="loader">
+      <div class="loader-ring"></div>
+      <div class="loader-ring"></div>
+      <div class="loader-core"></div>
+      <p class="loader-text">正在接上她的小世界</p>
+    </div>
+  </div>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>

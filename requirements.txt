@@ -1,0 +1,2 @@
+# 小世界服务端只使用 Python 标准库。
+# AstrBot 插件依赖由 AstrBot 自身提供。
