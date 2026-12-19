@@ -13,6 +13,7 @@ import asyncio
 import json
 import logging
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -31,7 +32,7 @@ from .world_client import WorldClient, WorldUnavailable
 logger = logging.getLogger("astrbot_plugin_her_world_link")
 
 PLUGIN_NAME = "astrbot_plugin_her_world_link"
-PLUGIN_VERSION = "1.5.0"
+PLUGIN_VERSION = "1.6.0"
 WORLD_MARKER = "[HER-WORLD]"
 
 ZONE_NAMES = {
@@ -157,6 +158,73 @@ FOOD_KEYWORDS = {
     "icecream": ("冰淇淋", "雪糕", "冰激凌"),
     "coffee": ("咖啡",),
     "cup_noodle": ("杯面", "杯麵", "泡面", "泡麵"),
+    # 生鲜食材，做饭用
+    "rice": ("大米", "米"),
+    "egg": ("鸡蛋", "雞蛋", "蛋"),
+    "vegetable": ("青菜", "蔬菜"),
+    "tomato": ("番茄", "西红柿"),
+    "potato": ("土豆", "马铃薯"),
+    "cabbage": ("卷心菜", "高丽菜"),
+    "mushroom": ("香菇", "蘑菇"),
+    "tofu": ("豆腐",),
+    "pork": ("猪肉", "豬肉"),
+    "chicken": ("鸡腿肉", "鸡肉", "雞肉"),
+    "fish": ("鲭鱼", "鲭魚", "鱼"),
+    "shrimp": ("虾仁", "蝦仁", "虾"),
+    "miso": ("味噌",),
+    "curry_roux": ("咖喱块", "咖喱"),
+    "noodle": ("面条", "麵條"),
+    "flour": ("面粉", "麵粉"),
+    "butter": ("黄油", "黃油"),
+    "milk": ("牛奶",),
+}
+
+FOOD_NAMES.update(
+    {
+        "sandwich": "三明治",
+        "fried_chicken": "炸鸡",
+        "pudding": "布丁",
+        "chocolate": "巧克力",
+        "yogurt": "酸奶",
+        "milk_tea": "奶茶",
+        "energy_drink": "能量饮料",
+        "salad": "沙拉",
+        "rice": "大米",
+        "egg": "鸡蛋",
+        "vegetable": "青菜",
+        "tomato": "番茄",
+        "potato": "土豆",
+        "cabbage": "卷心菜",
+        "mushroom": "香菇",
+        "tofu": "豆腐",
+        "pork": "猪肉",
+        "chicken": "鸡腿肉",
+        "fish": "鲭鱼",
+        "shrimp": "虾仁",
+        "miso": "味噌",
+        "curry_roux": "咖喱块",
+        "noodle": "面条",
+        "flour": "面粉",
+        "butter": "黄油",
+        "milk": "牛奶",
+    }
+)
+
+RECIPE_NAMES = {
+    "egg_fried_rice": "蛋炒饭",
+    "tomato_egg": "番茄炒蛋",
+    "miso_soup": "味噌汤",
+    "stir_fry_greens": "蒜炒青菜",
+    "curry_rice": "咖喱饭",
+    "home_ramen": "家常拉面",
+    "oyakodon": "亲子丼",
+    "grilled_fish": "香煎鲭鱼",
+    "mapo_tofu": "麻婆豆腐",
+    "omurice": "蛋包饭",
+    "shrimp_fried_rice": "虾仁炒饭",
+    "pancake": "松饼",
+    "nikujaga": "土豆炖肉",
+    "fried_noodle": "炒面",
 }
 
 
@@ -257,6 +325,10 @@ class HerWorldLinkPlugin(Star):
         self._seen_interaction_seq = 0
         self._interactions_ready = False
         self._last_reaction_at = 0.0
+        self._last_notice_ts = 0
+        self._tip_sig = ""
+        self._tip_paid_at = 0.0
+        self._tip_paid_amount = 0
         self._last_frame_attach = 0.0
         self._world_process = None
 
@@ -412,9 +484,48 @@ class HerWorldLinkPlugin(Star):
             data = await asyncio.to_thread(self.client.get_town_perception)
         except WorldUnavailable:
             return
-        if isinstance(data, dict) and data.get("ok"):
-            self.town = data
-            self.town_at = time.time()
+        if not (isinstance(data, dict) and data.get("ok")):
+            return
+        # 感知里只有余额和饱食度，工资/菜谱/冰箱/到账通知从 economy 补齐
+        try:
+            economy = await asyncio.to_thread(self.client.get_town_economy)
+        except WorldUnavailable:
+            economy = None
+        if isinstance(economy, dict) and economy.get("ok"):
+            data["economy"] = economy
+            self._note_notice(economy)
+        self.town = data
+        self.town_at = time.time()
+
+    def _note_notice(self, economy):
+        """把服务端新提醒（工资到账、猫来了等）记进最近活动。"""
+        notice = economy.get("notice") if isinstance(economy, dict) else None
+        if not isinstance(notice, dict):
+            return
+        try:
+            ts = int(notice.get("ts") or 0)
+        except (TypeError, ValueError):
+            return
+        if ts <= int(getattr(self, "_last_notice_ts", 0) or 0):
+            return
+        self._last_notice_ts = ts
+        if time.time() - ts > 900:
+            return
+        text = clean_line(notice.get("text") or "")
+        if not text:
+            return
+        item = {
+            "ts": ts,
+            "zone": self._current_zone() or "street",
+            "pose": "stand",
+            "text": text,
+        }
+        self.recent.append(item)
+        self.recent = self.recent[-40:]
+        try:
+            self._append_log(item)
+        except OSError:
+            logger.exception("写入小世界活动记录失败")
 
     def _town_snapshot(self):
         data = getattr(self, "town", {}) or {}
@@ -492,16 +603,61 @@ class HerWorldLinkPlugin(Star):
     @filter.on_llm_request()
     async def on_llm_request(self, event: AstrMessageEvent, req: ProviderRequest):
         self._remember_event(event)
+        tip_note = await self._maybe_auto_tip(event)
         if not self.inject_enabled:
             return
         if not self.state and time.time() - self._last_attempt > 30:
             await self._refresh_state()
         facts = self._facts()
+        if tip_note:
+            facts = f"{facts}\n{tip_note}" if facts else tip_note
         if facts:
             prompt = (req.system_prompt or "").rstrip()
             if WORLD_MARKER not in prompt:
                 req.system_prompt = f"{prompt}\n\n{facts}".strip()
         await self._attach_frame(req, event)
+
+    async def _maybe_auto_tip(self, event):
+        """用户用自然语言打赏时直接到账，不用等她说“调用工具”。"""
+        raw = str(getattr(event, "message_str", "") or "")
+        if raw.strip().startswith("/"):
+            return ""
+        text = clean_line(raw)
+        amount = self._parse_tip_amount(text)
+        if not amount:
+            return ""
+        msg_id = ""
+        obj = getattr(event, "message_obj", None)
+        if obj is not None:
+            msg_id = str(getattr(obj, "message_id", "") or "")
+        sig = f"{event.unified_msg_origin}|{msg_id or text}"
+        if sig == getattr(self, "_tip_sig", ""):
+            return ""
+        self._tip_sig = sig
+        try:
+            result = await asyncio.to_thread(
+                self.client.post_town_economy, "tip", amount=amount
+            )
+        except WorldUnavailable:
+            return ""
+        if not isinstance(result, dict) or not result.get("ok"):
+            return ""
+        self._tip_paid_at = time.time()
+        self._tip_paid_amount = amount
+        await self._remember(
+            f"收到你打赏的 ¥{amount}",
+            self._current_zone() or "street",
+            "stand",
+            memory_text=(
+                f"{_fmt_ts(int(time.time()))}，你打赏了我 ¥{amount}，"
+                "我把这笔钱放进钱包，心里挺高兴的。"
+            ),
+        )
+        return (
+            f"【刚发生】他刚刚用说话的方式打赏了你 ¥{amount}，钱已经进钱包了。"
+            "这件事已经处理好，不要再调用 her_world_tip，也不用问金额。"
+            "用你自己的语气回他一句：可以开心、可以傲娇、可以顺口再敲他一笔，但别解释机制。"
+        )
 
     async def _attach_frame(self, req, event=None):
         """把小镇此刻的真实截图附在这次请求里，让她真的看见画面。"""
@@ -595,9 +751,11 @@ class HerWorldLinkPlugin(Star):
             "动作会真的发生，不要说瞬移。"
         )
         lines.append(
-            "你会自己过日子：饿了会买饭团或回家吃杯面，钱不够会去便利店打零工。"
-            "可以用 her_world_wallet 看钱包，her_world_work 去打工，"
-            "her_world_buy_food 买吃的，her_world_eat 吃东西。"
+            "你会自己过日子：饿了会买饭团或回家吃杯面，钱不够会去便利店打零工，"
+            "有食材了还会自己做饭。可以用 her_world_wallet 看钱包，her_world_work 去打工，"
+            "her_world_buy_food 买吃的或食材，her_world_eat 吃东西，her_world_cook 做饭，"
+            "her_world_recipes 看菜谱，her_world_fridge 看冰箱，"
+            "her_world_feed_cat 在便利店门口喂三花猫，her_world_tip 收下他给的打赏。"
         )
         lines.append("你有自己的眼睛，可以调用 her_world_see 看小镇此刻真实的样子。")
         lines.append("如果被问到能不能看见，就描述眼前的事物；不要回答“我看不见”或“我没有视觉”。")
@@ -668,8 +826,51 @@ class HerWorldLinkPlugin(Star):
             lines.append(line + "。这是准确天气，不要自己加雪、改风力或改降水。")
         if money is not None:
             lines.append(f"你钱包里有 ¥{money}，饱食度 {satiety}/100。")
+            notice = economy.get("notice")
+            if isinstance(notice, dict):
+                notice_text = clean_line(notice.get("text") or "")
+                try:
+                    notice_age = time.time() - int(notice.get("ts") or 0)
+                except (TypeError, ValueError):
+                    notice_age = 9999
+                if notice_text and notice_age < 900:
+                    lines.append(f"刚才：{notice_text}。")
             if working:
-                lines.append("你正在便利店打工，围裙还系着。")
+                pending = economy.get("pending_wage")
+                try:
+                    remain_min = max(1, int(economy.get("work_remaining") or 0) // 60)
+                except (TypeError, ValueError):
+                    remain_min = 1
+                line = f"你正在便利店打工（还剩 {remain_min} 分钟"
+                if isinstance(pending, (int, float)) and pending > 0:
+                    line += f"，做满后工资 ¥{int(pending)} 才到账，钱没到之前别急着买东西"
+                lines.append(line + "）。")
+        npc = town.get("npc") or {}
+        if isinstance(npc, dict) and npc.get("name"):
+            npc_role = clean_line(npc.get("role") or "店员")
+            npc_doing = clean_line(npc.get("doing") or "")
+            place_name = clean_line(npc.get("place_name") or "店里")
+            lines.append(
+                f"{place_name}里当班的是{npc_role}{clean_line(npc.get('name'))}"
+                + (f"，{npc_doing}。" if npc_doing else "。")
+            )
+        cat = town.get("cat") or {}
+        if isinstance(cat, dict) and cat.get("present"):
+            fed = "今天已经喂过了" if cat.get("fed_today") else "还没喂"
+            lines.append(
+                "潮风便利店门口蹲着那只三花猫"
+                f"（{fed}）；想喂它就调用 her_world_feed_cat。"
+            )
+        cookable = [
+            clean_line(
+                RECIPE_NAMES.get(str(item.get("key") or ""), item.get("name") or "")
+            )
+            for item in (economy.get("recipes") or [])
+            if isinstance(item, dict) and item.get("can_cook")
+        ]
+        cookable = [name for name in cookable if name]
+        if cookable:
+            lines.append("现在能做的菜：" + "、".join(cookable[:4]) + "。")
         if sleeping:
             lines.append("你现在睡着了，蜷在被窝里，呼吸很轻；不要说自己醒着。")
         elif str(town.get("pose") or "") == "lie":
@@ -703,9 +904,11 @@ class HerWorldLinkPlugin(Star):
             "动作会真的发生，不要说瞬移。"
         )
         lines.append(
-            "你会自己过日子：饿了会买饭团或回家吃杯面，钱不够会去便利店打零工。"
-            "可以用 her_world_wallet 看钱包，her_world_work 去打工，"
-            "her_world_buy_food 买吃的，her_world_eat 吃东西。"
+            "你会自己过日子：饿了会买饭团或回家吃杯面，钱不够会去便利店打零工，"
+            "有食材了还会自己做饭。可以用 her_world_wallet 看钱包，her_world_work 去打工，"
+            "her_world_buy_food 买吃的或食材，her_world_eat 吃东西，her_world_cook 做饭，"
+            "her_world_recipes 看菜谱，her_world_fridge 看冰箱，"
+            "her_world_feed_cat 在便利店门口喂三花猫，her_world_tip 收下他给的打赏。"
         )
         lines.append("你有自己的眼睛，可以调用 her_world_see 看小镇此刻真实的样子。")
         lines.append("如果被问到能不能看见，就描述眼前的事物；不要回答“我看不见”或“我没有视觉”。")
@@ -860,6 +1063,14 @@ class HerWorldLinkPlugin(Star):
                 return pose
         return ""
 
+    def _rest(self, event):
+        text = str(getattr(event, "message_str", "") or "").strip()
+        parts = text.split(maxsplit=1)
+        return parts[1].strip() if len(parts) > 1 else ""
+
+    def _current_zone(self):
+        return str((self.state or {}).get("zone") or "")
+
     def _match_food(self, text):
         raw = str(text or "").strip().lower()
         if raw in FOOD_NAMES:
@@ -868,6 +1079,66 @@ class HerWorldLinkPlugin(Star):
             if any(word in raw for word in words):
                 return key
         return ""
+
+    def _match_recipe(self, text):
+        raw = str(text or "").strip()
+        if raw in RECIPE_NAMES:
+            return raw
+        for key, name in RECIPE_NAMES.items():
+            if name and name in raw:
+                return key
+        return ""
+
+    TIP_KEYWORDS = ("打赏", "赏你", "赏她", "零花钱", "红包", "小费")
+    CN_DIGITS = {
+        "零": 0, "一": 1, "二": 2, "两": 2, "三": 3, "四": 4,
+        "五": 5, "六": 6, "七": 7, "八": 8, "九": 9,
+    }
+    CN_UNITS = {"十": 10, "百": 100, "千": 1000}
+
+    @classmethod
+    def _cn_number(cls, text):
+        """把「一百五」「五十」这类口语数字转成整数。"""
+        number = 0
+        section = 0
+        last_unit = 0
+        for ch in text:
+            if ch in cls.CN_DIGITS:
+                number = cls.CN_DIGITS[ch]
+            elif ch in cls.CN_UNITS:
+                unit = cls.CN_UNITS[ch]
+                if number == 0:
+                    number = 1
+                section += number * unit
+                number = 0
+                last_unit = unit
+            else:
+                return 0
+        if number and last_unit >= 100:
+            section += number * (last_unit // 10)
+        else:
+            section += number
+        return section
+
+    @classmethod
+    def _parse_tip_amount(cls, text):
+        """从一句自然语言里抠出打赏金额；没有提到打赏就给 0。"""
+        raw = str(text or "")
+        if any(word in raw for word in ("功能", "怎么用", "玩法")):
+            return 0
+        if not any(word in raw for word in cls.TIP_KEYWORDS) and not raw.startswith(
+            ("给你", "赏你", "打赏")
+        ):
+            return 0
+        match = re.search(r"(\d{1,4})", raw)
+        if match:
+            return max(1, min(9999, int(match.group(1))))
+        match = re.search(r"([零一二两三四五六七八九十百千]{1,6})", raw)
+        if match:
+            value = cls._cn_number(match.group(1))
+            if value:
+                return max(1, min(9999, value))
+        return 0
 
     def _economy_text(self, data):
         if not isinstance(data, dict) or not data.get("ok"):
@@ -891,7 +1162,27 @@ class HerWorldLinkPlugin(Star):
             lines.append("背包是空的。")
         if data.get("working"):
             remaining = int(data.get("work_remaining") or 0)
-            lines.append(f"我正在便利店打工，还剩 {max(1, remaining // 60)} 分钟左右。")
+            pending = data.get("pending_wage")
+            line = f"我正在便利店打工，还剩 {max(1, remaining // 60)} 分钟左右"
+            if isinstance(pending, (int, float)) and pending > 0:
+                line += f"，做完工资 ¥{int(pending)} 才到账"
+            lines.append(line + "。")
+        if data.get("cooking"):
+            cook_name = clean_line(data.get("cook_name") or "") or "饭"
+            try:
+                cook_sec = max(1, int(data.get("cook_remaining") or 0))
+            except (TypeError, ValueError):
+                cook_sec = 1
+            lines.append(f"我正在厨房做{cook_name}，还要 {cook_sec} 秒左右。")
+        notice = data.get("notice")
+        if isinstance(notice, dict):
+            notice_text = clean_line(notice.get("text") or "")
+            try:
+                notice_age = time.time() - int(notice.get("ts") or 0)
+            except (TypeError, ValueError):
+                notice_age = 9999
+            if notice_text and notice_age < 900:
+                lines.append(f"刚才：{notice_text}。")
         today = data.get("today") or {}
         lines.append(
             f"今天赚了 ¥{today.get('earned', 0)}，花了 ¥{today.get('spent', 0)}。"
@@ -1497,4 +1788,217 @@ class HerWorldLinkPlugin(Star):
             "eat",
         )
         return f"{message}。"
+
+    @filter.llm_tool(name="her_world_cook")
+    async def world_cook_tool(self, event: AstrMessageEvent, recipe: str = ""):
+        """在厨房用冰箱里的食材做饭，做好后可以吃，会恢复饱食度。
+
+        Args:
+            recipe(string): 菜名或 key，比如蛋炒饭、番茄炒蛋、咖喱饭、蛋包饭、味噌汤；留空自动挑一道现在能做的
+        """
+        self._remember_event(event)
+        recipe = str(recipe or "").strip()
+        key = self._match_recipe(recipe) if recipe else ""
+        if recipe and not key:
+            return "这道菜我还不会做，可以调用 her_world_recipes 看看菜谱。"
+        result, message = await self._economy_action("cook", recipe=key)
+        if not result:
+            return message
+        await self._remember(f"在厨房做{RECIPE_NAMES.get(key) or '饭'}", "kitchen", "cook")
+        return f"{message}。"
+
+    @filter.llm_tool(name="her_world_recipes")
+    async def world_recipes_tool(self, event: AstrMessageEvent):
+        """看看自己会做哪些菜、哪些现在能做、缺什么食材。"""
+        self._remember_event(event)
+        try:
+            data = await asyncio.to_thread(self.client.get_town_economy)
+        except WorldUnavailable:
+            return "小世界还没连上，菜谱暂时翻不开。"
+        return self._recipes_text(data)
+
+    @filter.llm_tool(name="her_world_fridge")
+    async def world_fridge_tool(self, event: AstrMessageEvent):
+        """看看冰箱里存了什么、现在能做什么菜。"""
+        self._remember_event(event)
+        try:
+            data = await asyncio.to_thread(self.client.get_town_economy)
+        except WorldUnavailable:
+            return "小世界还没连上，冰箱暂时打不开。"
+        return self._fridge_text(data)
+
+    @filter.llm_tool(name="her_world_feed_cat")
+    async def world_feed_cat_tool(self, event: AstrMessageEvent):
+        """便利店两点半换关东煮的约定：把汤分给门口那只三花猫。猫在门口、当天没喂过时才成功。"""
+        self._remember_event(event)
+        result, message = await self._economy_action("feed_cat")
+        if not result:
+            return message
+        await self._remember(
+            "在便利店门口喂了三花猫关东煮",
+            "konbini",
+            "stand",
+            memory_text=(
+                f"{_fmt_ts(int(time.time()))}，两点半换关东煮的时候，"
+                "我在潮风便利店门口蹲下来，把关东煮的汤分给了那只三花猫，"
+                "它吃得很香，还蹭了蹭我的手心。"
+            ),
+        )
+        return f"{message}。"
+
+    @filter.llm_tool(name="her_world_tip")
+    async def world_tip_tool(self, event: AstrMessageEvent, amount: int = 50):
+        """他给你打赏、发零花钱、塞红包时调用：钱会真的进你的钱包，你也会记他一笔好。
+
+        Args:
+            amount(int): 打赏金额，1-9999，默认 50
+        """
+        self._remember_event(event)
+        try:
+            amount = int(amount)
+        except (TypeError, ValueError):
+            amount = 50
+        amount = max(1, min(9999, amount))
+        if (
+            abs(time.time() - getattr(self, "_tip_paid_at", 0.0)) < 30
+            and int(getattr(self, "_tip_paid_amount", 0) or 0) == amount
+        ):
+            return "这笔打赏刚才已经到账了，不用再收一次。用你自己的话回他一句就行。"
+        result, message = await self._economy_action("tip", amount=amount)
+        if not result:
+            return message
+        await self._remember(
+            f"收到你打赏的 ¥{amount}",
+            self._current_zone() or "street",
+            "stand",
+            memory_text=(
+                f"{_fmt_ts(int(time.time()))}，你打赏了我 ¥{amount}，"
+                "我把这笔钱放进钱包，心里挺高兴的。"
+            ),
+        )
+        return f"{message}。"
+
+    @filter.command("打赏", alias={"给她钱", "零花钱", "红包"})
+    async def world_tip_cmd(self, event: AstrMessageEvent):
+        """给她打赏：/打赏 100"""
+        self._remember_event(event)
+        raw = self._rest(event)
+        match = re.search(r"\d{1,4}", raw or "")
+        if not match:
+            yield event.plain_result("用法：/打赏 100（1-9999）。").stop_event()
+            return
+        amount = max(1, min(9999, int(match.group(0))))
+        result, message = await self._economy_action("tip", amount=amount)
+        if not result:
+            yield event.plain_result(message).stop_event()
+            return
+        await self._remember(
+            f"收到你打赏的 ¥{amount}",
+            self._current_zone() or "street",
+            "stand",
+            memory_text=(
+                f"{_fmt_ts(int(time.time()))}，你打赏了我 ¥{amount}，"
+                "我把这笔钱放进钱包，心里挺高兴的。"
+            ),
+        )
+        yield event.plain_result(f"{message}。").stop_event()
+
+    def _recipes_text(self, data):
+        if not isinstance(data, dict) or not data.get("ok"):
+            return "菜谱暂时打不开。"
+        recipes = data.get("recipes") or []
+        if not recipes:
+            return "菜谱还没送到，等一会儿再看看。"
+        unlocked = [
+            item
+            for item in recipes
+            if isinstance(item, dict) and item.get("unlocked") is not False
+        ]
+        locked = [
+            item
+            for item in recipes
+            if isinstance(item, dict) and item.get("unlocked") is False
+        ]
+        lines = [f"我会做的菜（{len(unlocked)} 道）："]
+        for item in unlocked:
+            name = clean_line(
+                item.get("name") or RECIPE_NAMES.get(str(item.get("key") or ""), "")
+            )
+            if not name:
+                continue
+            satiety = item.get("satiety")
+            satiety_part = (
+                f"（饱食 +{satiety}）" if isinstance(satiety, (int, float)) else ""
+            )
+            if item.get("can_cook"):
+                lines.append(f"可做：{name}{satiety_part}")
+            else:
+                parts = [
+                    f"{clean_line(miss.get('name'))}×{miss.get('count', 0)}"
+                    for miss in (item.get("missing") or [])
+                    if isinstance(miss, dict) and miss.get("name")
+                ]
+                line = f"缺料：{name}{satiety_part}"
+                if parts:
+                    line += " 缺：" + "、".join(parts)
+                lines.append(line)
+        if locked:
+            lines.append("还没学会的菜（做不了，先攒条件）：")
+            for item in locked:
+                name = clean_line(
+                    item.get("name")
+                    or RECIPE_NAMES.get(str(item.get("key") or ""), "")
+                )
+                hint = clean_line(item.get("hint") or "")
+                if name:
+                    lines.append(f"{name}" + (f"：{hint}" if hint else ""))
+        return "\n".join(lines)
+
+    def _fridge_text(self, data):
+        if not isinstance(data, dict) or not data.get("ok"):
+            return "冰箱暂时打不开。"
+        fridge = data.get("fridge") or {}
+        items = [
+            item
+            for item in (fridge.get("items") or [])
+            if isinstance(item, dict) and item.get("name")
+        ]
+        if not items:
+            lines = ["冰箱空空的，什么都没有。"]
+        else:
+            total = int(fridge.get("total") or 0) or sum(
+                int(item.get("count") or 0) for item in items
+            )
+            lines = [f"冰箱里一共有 {total} 件东西："]
+            groups = {}
+            order = ("dish", "staple", "snack", "drink", "ingredient")
+            labels = {
+                "dish": "家常菜",
+                "staple": "主食",
+                "snack": "零食",
+                "drink": "饮品",
+                "ingredient": "食材",
+            }
+            for item in items:
+                kind = str(item.get("kind") or "ingredient")
+                groups.setdefault(labels.get(kind, "其他"), []).append(
+                    f"{clean_line(item.get('name'))}×{item.get('count', 0)}"
+                )
+            for kind in order:
+                label = labels[kind]
+                if groups.get(label):
+                    lines.append(f"{label}：" + "、".join(groups[label]))
+        cookable = [
+            clean_line(
+                item.get("name") or RECIPE_NAMES.get(str(item.get("key") or ""), "")
+            )
+            for item in (data.get("recipes") or [])
+            if isinstance(item, dict) and item.get("can_cook")
+        ]
+        cookable = [name for name in cookable if name]
+        if cookable:
+            lines.append("现在能做的菜：" + "、".join(cookable))
+        else:
+            lines.append("现在没有能做的菜。")
+        return "\n".join(lines)
 

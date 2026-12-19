@@ -6,6 +6,7 @@ import { buildBuildings, buildingAt, SHRINE_HALL } from "./buildings.js";
 import { buildInteriors } from "./interiors.js";
 import { createNpcs } from "./npcs.js";
 import { createCatgirl } from "./catgirl.js";
+import { createCalicoCat } from "./cat.js";
 import { FURNITURE, furnitureActionLabel } from "./furniture.js";
 import { makeRNG, C } from "./kit.js";
 
@@ -244,6 +245,17 @@ catgirl.add(herGlow);
 
 // NPC
 const npcSystem = createNpcs(town, refs, (x, z) => townGroundHeight(x, z));
+
+/* ── 便利店门口的三花猫（两点半换关东煮时来） ─────────── */
+const calicoCat = createCalicoCat();
+{
+  const cx = -18.6;
+  const cz = 5.2;
+  calicoCat.group.position.set(cx, townGroundHeight(cx, cz), cz);
+  calicoCat.setYaw(Math.PI); // 面朝街道
+  calicoCat.setVisible(false);
+  town.add(calicoCat.group);
+}
 
 // 室内
 const interiors = buildInteriors();
@@ -2545,6 +2557,12 @@ function animate(stamp = performance.now()) {
 
   if (!state.inside) npcSystem.update(dt, state.hour, t);
   catgirl.update(dt);
+
+  // 三花猫：两点半换关东煮到四点半在门口等；她蹲下喂的时候低头吃
+  const catThere = state.hour >= 14.5 && state.hour < 16.5;
+  calicoCat.setVisible(catThere);
+  calicoCat.setEating(catThere && /三花猫/.test(String(state.doing || "")));
+  calicoCat.update(t, dt);
 
   // 她的表情随体力、时间和环境变化
   let ambientExpression = "neutral";

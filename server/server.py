@@ -426,6 +426,15 @@ class Handler(BaseHTTPRequestHandler):
                     payload.get("food") or "",
                     source=str(payload.get("source") or "user"),
                 )
+            elif action == "cook":
+                result = town_sim.cook(
+                    payload.get("recipe") or "",
+                    source=str(payload.get("source") or "user"),
+                )
+            elif action == "feed_cat":
+                result = town_sim.feed_cat()
+            elif action == "tip":
+                result = town_sim.tip(payload.get("amount") or 0)
             else:
                 raise ValueError("unknown action")
         except (ValueError, TypeError) as exc:
